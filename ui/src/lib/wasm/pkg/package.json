@@ -1,0 +1,16 @@
+{
+  "name": "spectrum-wasm",
+  "description": "WASM bindings for spectrum-dsp",
+  "version": "0.1.0",
+  "license": "MIT OR Apache-2.0",
+  "files": [
+    "spectrum_wasm_bg.wasm",
+    "spectrum_wasm.js",
+    "spectrum_wasm.d.ts"
+  ],
+  "module": "spectrum_wasm.js",
+  "types": "spectrum_wasm.d.ts",
+  "sideEffects": [
+    "./snippets/*"
+  ]
+}

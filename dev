@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+
+CMD=${1:-help}
+case $CMD in
+  start|s)   bash scripts/dev.sh ;;
+  build|b)   bash scripts/wasm-build.sh && (cd ui && npm run build) ;;
+  check|c)   bash scripts/check.sh ;;
+  bench)     bash scripts/bench.sh ;;
+  cli)       cargo run -q -p spectrum-cli -- "${@:2}" ;;
+  clean)     bash scripts/clean.sh ;;
+  setup)     bash scripts/setup.sh ;;
+  *) echo "Usage: ./dev [s|b|c|bench|cli|clean|setup]" ;;
+esac

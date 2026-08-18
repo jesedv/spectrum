@@ -1,0 +1,38 @@
+# Rust
+/target/
+**/*.rs.bk
+Cargo.lock
+
+# Build artifacts
+*.so
+*.dylib
+*.dll
+*.a
+
+# WASM build artifacts (not in ui/src/lib/wasm/pkg/)
+*.wasm
+!ui/src/lib/wasm/pkg/*.wasm
+
+# Node / UI
+node_modules/
+.svelte-kit/
+build/
+dist/
+*.tsbuildinfo
+.vite/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Env / secrets
+.env
+.env.*
+!.env.example
