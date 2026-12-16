@@ -42,25 +42,35 @@ Target users: audio engineers, music tech developers, voice AI pipelines, podcas
 
 ### CLI
 
+Use a 16-bit PCM WAV file:
+
 ```bash
-./dev cli analyze audio.wav --format json
-./dev cli pitch audio.wav
+./dev cli stft --input audio.wav --json stft.json
+./dev cli pitch --input audio.wav
 ```
 
 ### Rust API
 
+This example uses mono `f32` samples at 48 kHz. Set the sample rate to match your input.
+
 ```rust
+use spectrum_dsp::pitch::{pitch_track, YinParams};
 use spectrum_dsp::stft::{Stft, StftConfig};
-use spectrum_dsp::pitch::YinPitch;
 
-// STFT
-let config = StftConfig { fft_size: 1024, hop_size: 512, ..Default::default() };
-let stft = Stft::new(config);
-let spectrum = stft.process(&audio_samples);
+let mut stft = Stft::new(StftConfig {
+    win_size: 1024,
+    fft_size: 1024,
+    hop: 512,
+    sample_rate: 48_000.0,
+    ..Default::default()
+});
+let spectrum = stft.frames(&audio_samples);
 
-// Pitch detection
-let pitch = YinPitch::new(44100.0, 60.0, 600.0);
-let f0 = pitch.detect(&frame);
+let params = YinParams {
+    sample_rate: 48_000.0,
+    ..Default::default()
+};
+let pitch = pitch_track(&audio_samples, &params);
 ```
 
 ## Architecture
