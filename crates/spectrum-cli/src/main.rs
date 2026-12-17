@@ -80,19 +80,25 @@ enum Cmd {
     },
 }
 
-fn read_wav(path: &PathBuf) -> (Vec<f32>, f32) {
-    let mut reader = WavReader::open(path).expect("failed to open wav");
-    let sr = reader.spec().sample_rate as f32;
-    let channels = reader.spec().channels as usize;
-    let samples: Vec<f32> = reader
-        .samples::<i16>()
-        .map(|s| s.unwrap() as f32 / 32768.0)
-        .collect();
+fn read_wav(path: &PathBuf) -> hound::Result<(Vec<f32>, f32)> {
+    let mut reader = WavReader::open(path)?;
+    let spec = reader.spec();
+    let channels = spec.channels as usize;
+    let samples: Vec<f32> = match spec.sample_format {
+        hound::SampleFormat::Int => {
+            let scale = 2.0_f32.powi(i32::from(spec.bits_per_sample) - 1);
+            reader
+                .samples::<i32>()
+                .map(|sample| sample.map(|value| value as f32 / scale))
+                .collect::<hound::Result<_>>()?
+        }
+        hound::SampleFormat::Float => reader.samples::<f32>().collect::<hound::Result<_>>()?,
+    };
     let mono: Vec<f32> = samples
         .chunks(channels)
         .map(|c| c.iter().sum::<f32>() / channels as f32)
         .collect();
-    (mono, sr)
+    Ok((mono, spec.sample_rate as f32))
 }
 
 fn write_json<T: serde::Serialize>(data: &T, json: &Option<PathBuf>) {
@@ -117,11 +123,11 @@ fn write_wav(path: &PathBuf, signal: &[f32], sr: u32) {
     w.finalize().unwrap();
 }
 
-fn main() {
+fn main() -> hound::Result<()> {
     let cli = Cli::parse();
     match cli.cmd {
         Cmd::Stft { input, win_size, hop, json } => {
-            let (signal, sr) = read_wav(&input);
+            let (signal, sr) = read_wav(&input)?;
             let mut stft = Stft::new(StftConfig {
                 window: Window::Hann,
                 win_size,
@@ -135,7 +141,7 @@ fn main() {
             write_json(&serde_json::json!({ "times": times, "freq": freq, "magnitudes": magnitudes }), &json);
         }
         Cmd::Cqt { input, fmin, fmax, bpo, hop, json } => {
-            let (signal, sr) = read_wav(&input);
+            let (signal, sr) = read_wav(&input)?;
             let res = cqt::cqt(
                 &signal,
                 &CqtParams {
@@ -150,7 +156,7 @@ fn main() {
             write_json(&res, &json);
         }
         Cmd::Features { input, win_size, hop, json } => {
-            let (signal, sr) = read_wav(&input);
+            let (signal, sr) = read_wav(&input)?;
             let mut stft = Stft::new(StftConfig {
                 window: Window::Hann,
                 win_size,
@@ -169,7 +175,7 @@ fn main() {
             write_json(&feats, &json);
         }
         Cmd::Mfcc { input, win_size, hop, json } => {
-            let (signal, sr) = read_wav(&input);
+            let (signal, sr) = read_wav(&input)?;
             let mut stft = Stft::new(StftConfig {
                 window: Window::Hann,
                 win_size,
@@ -187,7 +193,7 @@ fn main() {
             write_json(&coeffs, &json);
         }
         Cmd::Pitch { input, json } => {
-            let (signal, sr) = read_wav(&input);
+            let (signal, sr) = read_wav(&input)?;
             let frames = pitch::pitch_track(
                 &signal,
                 &YinParams {
@@ -198,7 +204,7 @@ fn main() {
             write_json(&frames, &json);
         }
         Cmd::Hpss { input, out_dir, win_size, hop } => {
-            let (signal, sr) = read_wav(&input);
+            let (signal, sr) = read_wav(&input)?;
             let mut stft = Stft::new(StftConfig {
                 window: Window::Hann,
                 win_size,
@@ -232,5 +238,43 @@ fn main() {
             write_wav(&out_dir.join("percussive.wav"), &p, sr as u32);
             println!("wrote {:?}/harmonic.wav and percussive.wav", out_dir);
         }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_pcm_and_float_wav_at_the_same_level() -> hound::Result<()> {
+        let path = std::env::temp_dir().join(format!("spectrum-pcm-{}.wav", std::process::id()));
+        for bits in [8_u16, 16, 24, 32] {
+            let spec = hound::WavSpec {
+                channels: 2,
+                sample_rate: 48_000,
+                bits_per_sample: bits,
+                sample_format: hound::SampleFormat::Int,
+            };
+            let mut writer = WavWriter::create(&path, spec)?;
+            writer.write_sample(1_i32 << (bits - 2))?;
+            writer.write_sample(0_i32)?;
+            writer.finalize()?;
+            assert_eq!(read_wav(&path)?, (vec![0.25], 48_000.0));
+        }
+
+        let spec = hound::WavSpec {
+            channels: 2,
+            sample_rate: 48_000,
+            bits_per_sample: 32,
+            sample_format: hound::SampleFormat::Float,
+        };
+        let mut writer = WavWriter::create(&path, spec)?;
+        writer.write_sample(0.5_f32)?;
+        writer.write_sample(0.0_f32)?;
+        writer.finalize()?;
+        assert_eq!(read_wav(&path)?, (vec![0.25], 48_000.0));
+        std::fs::remove_file(path)?;
+        Ok(())
     }
 }
